@@ -1,6 +1,7 @@
 import { Component } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { ReactiveFormsModule, FormBuilder, Validators, FormGroup } from '@angular/forms';
+import { AuthService } from '../../services/auth.service';
 
 @Component({
   selector: 'app-register-page',
@@ -62,7 +63,7 @@ import { ReactiveFormsModule, FormBuilder, Validators, FormGroup } from '@angula
 export class RegisterPage {
   form!: FormGroup;
 
-  constructor(private fb: FormBuilder, private router: Router) {
+  constructor(private fb: FormBuilder, private router: Router, private authService: AuthService) {
     this.form = this.fb.group({
       name: ['', [Validators.required]],
       email: ['', [Validators.required, Validators.email]],
@@ -72,8 +73,17 @@ export class RegisterPage {
 
   onSubmit() {
     if (this.form.invalid) return;
-    console.log('Cadastro (simulado):', this.form.value);
-    // depois de cadastrar, voltamos para a tela de login
-    this.router.navigate(['/auth/login']);
+    const { name, email, password } = this.form.value as { name: string; email: string; password: string };
+
+    this.authService.register(name, email, password).subscribe({
+      next: () => {
+        // depois de cadastrar, voltamos para a tela de login
+        this.router.navigate(['/auth/login']);
+      },
+      error: (err) => {
+        console.error('Erro ao cadastrar usuário', err);
+        // aqui você pode adicionar feedback visual de erro na UI
+      },
+    });
   }
 }

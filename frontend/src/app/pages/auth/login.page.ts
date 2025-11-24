@@ -62,11 +62,16 @@ export class LoginPage {
 
   onSubmit() {
     if (this.form.invalid) return;
-    console.log('Login (simulado):', this.form.value);
-    // registra o email do usuário logado no AuthService (por enquanto, sem backend)
-    const email = this.form.value.email as string;
-    this.authService.login(email);
-    // aqui no futuro vamos validar no backend; por enquanto, só navegamos
-    this.router.navigate(['/app/dashboard']);
+    const { email, password } = this.form.value as { email: string; password: string };
+
+    this.authService.login(email, password).subscribe({
+      next: () => {
+        this.router.navigate(['/app/dashboard']);
+      },
+      error: (err) => {
+        console.error('Erro ao fazer login', err);
+        // aqui você pode adicionar feedback visual de erro na UI
+      },
+    });
   }
 }
