@@ -1,5 +1,6 @@
 import { Component } from '@angular/core';
 import { ReactiveFormsModule, FormBuilder, Validators, FormGroup } from '@angular/forms';
+import { AuthService } from '../../services/auth.service';
 
 @Component({
   selector: 'app-perfil-page',
@@ -17,20 +18,11 @@ import { ReactiveFormsModule, FormBuilder, Validators, FormGroup } from '@angula
           </div>
           <div>
             <p class="text-sm font-medium">Usuário Demo</p>
-            <p class="text-xs text-slate-400">usuario@demo.com</p>
+            <p class="text-xs text-slate-400">{{ authService.getEmail() }}</p>
           </div>
         </div>
 
         <form [formGroup]="form" class="space-y-3" (ngSubmit)="onSubmit()">
-          <div class="space-y-1">
-            <label class="text-xs text-slate-400">Novo e-mail</label>
-            <input
-              type="email"
-              formControlName="email"
-              class="w-full rounded-md bg-slate-950 border border-slate-700 px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-sky-500 focus:border-sky-500"
-              placeholder="novoemail@exemplo.com"
-            />
-          </div>
           <div class="space-y-1">
             <label class="text-xs text-slate-400">Nova senha</label>
             <input
@@ -44,7 +36,7 @@ import { ReactiveFormsModule, FormBuilder, Validators, FormGroup } from '@angula
             type="submit"
             class="inline-flex items-center rounded-md bg-sky-600 hover:bg-sky-500 px-3 py-2 text-xs font-medium mt-1"
           >
-            Salvar alterações (simulado)
+            Salvar alterações
           </button>
         </form>
       </div>
@@ -54,15 +46,23 @@ import { ReactiveFormsModule, FormBuilder, Validators, FormGroup } from '@angula
 export class PerfilPage {
   form!: FormGroup;
 
-  constructor(private fb: FormBuilder) {
+  constructor(private fb: FormBuilder, public authService: AuthService) {
     this.form = this.fb.group({
-      email: ['', [Validators.email]],
       password: ['', [Validators.minLength(8)]],
     });
   }
 
   onSubmit() {
     if (this.form.invalid) return;
-    console.log('Perfil (simulado):', this.form.value);
+    this.authService.updatePassword(this.form.value.password).subscribe({
+      next: (res: { message: string }) => {
+        alert(res.message);
+        this.form.reset();
+      },
+      error: (err: any) => {
+        console.error(err);
+        alert('Erro ao atualizar senha');
+      },
+    });
   }
 }

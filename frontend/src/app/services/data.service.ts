@@ -1,33 +1,13 @@
 import { Injectable } from '@angular/core';
+import { BehaviorSubject, of } from 'rxjs';
+import { catchError } from 'rxjs/operators';
+import { HttpClient } from '@angular/common/http';
+import { UserDataApiService } from './user-data-api.service';
 
-export interface Transacao {
-  id: string;
-  tipo: 'receita' | 'despesa';
-  descricao: string;
-  valor: number;
-  data: string; // ISO
-}
-
-export interface MetaFinanceira {
-  id: string;
-  nome: string;
-  objetivo: number;
-  atual: number;
-}
-
-export interface Investimento {
-  id: string;
-  nome: string;
-  valor: number;
-  prazoMeses: number;
-}
-
-export interface PlanejamentoRecorrente {
-  id: string;
-  nome: string;
-  frequencia: string;
-}
-
+export interface Transacao { id: string; tipo: 'receita' | 'despesa'; descricao: string; valor: number; data: string; }
+export interface MetaFinanceira { id: string; nome: string; objetivo: number; atual: number; }
+export interface Investimento { id: string; nome: string; valor: number; prazoMeses: number; }
+export interface PlanejamentoRecorrente { id: string; nome: string; frequencia: string; }
 export interface UsuarioData {
   transacoes: Transacao[];
   metas: MetaFinanceira[];
@@ -37,79 +17,119 @@ export interface UsuarioData {
 
 @Injectable({ providedIn: 'root' })
 export class DataService {
-  private buildKey(email: string) {
-    return `fintech_data_${email}`;
+  private transacoesSubject = new BehaviorSubject<Transacao[]>([]);
+  transacoes$ = this.transacoesSubject.asObservable();
+
+  private metasSubject = new BehaviorSubject<MetaFinanceira[]>([]);
+  metas$ = this.metasSubject.asObservable();
+
+  private investimentosSubject = new BehaviorSubject<Investimento[]>([]);
+  investimentos$ = this.investimentosSubject.asObservable();
+
+  private planejamentosSubject = new BehaviorSubject<PlanejamentoRecorrente[]>([]);
+  planejamentos$ = this.planejamentosSubject.asObservable();
+
+  constructor(private api: UserDataApiService, private http: HttpClient) {}
+
+  // =================== Local Loader ===================
+  loadLocal(userId: string): UsuarioData {
+    const transacoes: Transacao[] = JSON.parse(localStorage.getItem(`transacoes_${userId}`) || '[]');
+    const metas: MetaFinanceira[] = JSON.parse(localStorage.getItem(`metas_${userId}`) || '[]');
+    const investimentos: Investimento[] = JSON.parse(localStorage.getItem(`investimentos_${userId}`) || '[]');
+    const planejamentos: PlanejamentoRecorrente[] = JSON.parse(localStorage.getItem(`planejamentos_${userId}`) || '[]');
+
+    return { transacoes, metas, investimentos, planejamentos };
   }
 
-  private load(email: string): UsuarioData {
-    if (typeof localStorage === 'undefined') {
-      return { transacoes: [], metas: [], investimentos: [], planejamentos: [] };
-    }
-    const raw = localStorage.getItem(this.buildKey(email));
-    if (!raw) return { transacoes: [], metas: [], investimentos: [], planejamentos: [] };
-    try {
-      const parsed = JSON.parse(raw) as UsuarioData;
-      return {
-        transacoes: parsed.transacoes ?? [],
-        metas: parsed.metas ?? [],
-        investimentos: parsed.investimentos ?? [],
-        planejamentos: parsed.planejamentos ?? [],
-      };
-    } catch {
-      return { transacoes: [], metas: [], investimentos: [], planejamentos: [] };
-    }
+  // =================== Transações ===================
+  getTransacoes(userId: string) {
+    this.api.getTransacoes(userId).pipe(
+      catchError(() => of([]))
+    ).subscribe(list => {
+      this.transacoesSubject.next(list);
+      localStorage.setItem(`transacoes_${userId}`, JSON.stringify(list));
+    });
   }
 
-  private save(email: string, data: UsuarioData) {
-    if (typeof localStorage === 'undefined') return;
-    localStorage.setItem(this.buildKey(email), JSON.stringify(data));
+  addTransacao(userId: string, transacao: Omit<Transacao, 'id'>) {
+    this.api.criarTransacao(userId, transacao).pipe(
+      catchError(() => of(null))
+    ).subscribe(created => {
+      if (created) {
+        const current = this.transacoesSubject.getValue();
+        const updated = [created, ...current];
+        this.transacoesSubject.next(updated);
+        localStorage.setItem(`transacoes_${userId}`, JSON.stringify(updated));
+      }
+    });
   }
 
-  getTransacoes(email: string): Transacao[] {
-    return this.load(email).transacoes;
+  // =================== Metas ===================
+  getMetas(userId: string) {
+    this.api.getMetas(userId).pipe(
+      catchError(() => of([]))
+    ).subscribe(list => {
+      this.metasSubject.next(list);
+      localStorage.setItem(`metas_${userId}`, JSON.stringify(list));
+    });
   }
 
-  addTransacao(email: string, transacao: Omit<Transacao, 'id'>): Transacao[] {
-    const data = this.load(email);
-    const nova: Transacao = { ...transacao, id: crypto.randomUUID() };
-    data.transacoes = [nova, ...data.transacoes];
-    this.save(email, data);
-    return data.transacoes;
+  addMeta(userId: string, meta: Omit<MetaFinanceira, 'id'>) {
+    this.api.criarMeta(userId, meta).pipe(
+      catchError(() => of(null))
+    ).subscribe(created => {
+      if (created) {
+        const current = this.metasSubject.getValue();
+        const updated = [created, ...current];
+        this.metasSubject.next(updated);
+        localStorage.setItem(`metas_${userId}`, JSON.stringify(updated));
+      }
+    });
   }
 
-  getMetas(email: string): MetaFinanceira[] {
-    return this.load(email).metas;
+  // =================== Investimentos ===================
+  getInvestimentos(userId: string) {
+    this.api.getInvestimentos(userId).pipe(
+      catchError(() => of([]))
+    ).subscribe(list => {
+      this.investimentosSubject.next(list);
+      localStorage.setItem(`investimentos_${userId}`, JSON.stringify(list));
+    });
   }
 
-  addMeta(email: string, meta: Omit<MetaFinanceira, 'id'>): MetaFinanceira[] {
-    const data = this.load(email);
-    const nova: MetaFinanceira = { ...meta, id: crypto.randomUUID() };
-    data.metas = [nova, ...data.metas];
-    this.save(email, data);
-    return data.metas;
+  addInvestimento(userId: string, investimento: Omit<Investimento, 'id'>) {
+    this.api.criarInvestimento(userId, investimento).pipe(
+      catchError(() => of(null))
+    ).subscribe(created => {
+      if (created) {
+        const current = this.investimentosSubject.getValue();
+        const updated = [created, ...current];
+        this.investimentosSubject.next(updated);
+        localStorage.setItem(`investimentos_${userId}`, JSON.stringify(updated));
+      }
+    });
   }
 
-  getInvestimentos(email: string): Investimento[] {
-    return this.load(email).investimentos;
+  // =================== Planejamentos ===================
+  getPlanejamentos(userId: string) {
+    this.api.getPlanejamentos(userId).pipe(
+      catchError(() => of([]))
+    ).subscribe(list => {
+      this.planejamentosSubject.next(list);
+      localStorage.setItem(`planejamentos_${userId}`, JSON.stringify(list));
+    });
   }
 
-  addInvestimento(email: string, investimento: Omit<Investimento, 'id'>): Investimento[] {
-    const data = this.load(email);
-    const novo: Investimento = { ...investimento, id: crypto.randomUUID() };
-    data.investimentos = [novo, ...data.investimentos];
-    this.save(email, data);
-    return data.investimentos;
-  }
-
-  getPlanejamentos(email: string): PlanejamentoRecorrente[] {
-    return this.load(email).planejamentos;
-  }
-
-  addPlanejamento(email: string, planejamento: Omit<PlanejamentoRecorrente, 'id'>): PlanejamentoRecorrente[] {
-    const data = this.load(email);
-    const novo: PlanejamentoRecorrente = { ...planejamento, id: crypto.randomUUID() };
-    data.planejamentos = [novo, ...data.planejamentos];
-    this.save(email, data);
-    return data.planejamentos;
+  addPlanejamento(userId: string, planejamento: Omit<PlanejamentoRecorrente, 'id'>) {
+    this.api.criarPlanejamento(userId, planejamento).pipe(
+      catchError(() => of(null))
+    ).subscribe(created => {
+      if (created) {
+        const current = this.planejamentosSubject.getValue();
+        const updated = [created, ...current];
+        this.planejamentosSubject.next(updated);
+        localStorage.setItem(`planejamentos_${userId}`, JSON.stringify(updated));
+      }
+    });
   }
 }

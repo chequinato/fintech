@@ -1,9 +1,10 @@
-import { Component, OnInit } from '@angular/core';
+import { ChangeDetectorRef, Component, NgZone, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ReactiveFormsModule, FormBuilder, FormGroup, Validators } from '@angular/forms';
 import { AuthService } from '../../services/auth.service';
-import { DataService, MetaFinanceira } from '../../services/data.service';
+import { MetaFinanceira } from '../../services/data.service';
 import { NotificationService } from '../../services/notification.service';
+import { UserDataApiService } from '../../services/user-data-api.service';
 
 @Component({
   selector: 'app-metas-page',
@@ -90,8 +91,10 @@ export class MetasPage implements OnInit {
   constructor(
     private fb: FormBuilder,
     private authService: AuthService,
-    private dataService: DataService,
+    private userDataApi: UserDataApiService,
     private notificationService: NotificationService,
+    private cdr: ChangeDetectorRef,
+    private ngZone: NgZone
   ) {
     this.form = this.fb.group({
       nome: ['', Validators.required],
@@ -109,12 +112,22 @@ export class MetasPage implements OnInit {
   }
 
   private carregar() {
-    const email = this.getEmail();
-    if (!email) {
+    const userId = this.authService.getUserId();
+    if (!userId) {
       this.metas = [];
       return;
     }
-    this.metas = this.dataService.getMetas(email);
+
+    this.userDataApi.getMetas(userId).subscribe({
+      next: (metas) => {
+        this.metas = metas;
+        this.cdr.detectChanges();
+      },
+      error: () => {
+        this.metas = [];
+        this.cdr.detectChanges();
+      },
+    });
   }
 
   toggleForm() {
@@ -124,15 +137,39 @@ export class MetasPage implements OnInit {
   salvar() {
     if (this.form.invalid) return;
     const email = this.getEmail();
-    if (!email) return;
+    const userId = this.authService.getUserId();
+    if (!email || !userId) return;
+
     const { nome, objetivo, atual } = this.form.value;
-    this.metas = this.dataService.addMeta(email, {
+    const payload = {
       nome: nome as string,
       objetivo: Number(objetivo),
       atual: Number(atual),
+    };
+
+    this.userDataApi.criarMeta(userId, payload).subscribe({
+      next: (metaCriada) => {
+        this.form.reset({ nome: '', objetivo: 0, atual: 0 });
+        this.notificationService.add(
+          email,
+          `Meta criada: ${metaCriada.nome} (R$ ${metaCriada.atual.toFixed(2)} / R$ ${metaCriada.objetivo.toFixed(2)})`,
+          'info',
+        );
+
+        // Atualiza UI dentro do NgZone para evitar NG0100
+        this.ngZone.run(() => {
+          this.mostrarForm = false;
+          this.metas = [metaCriada, ...this.metas]; // adiciona no topo sem recarregar tudo
+          this.cdr.detectChanges();
+        });
+      },
+      error: () => {
+        this.notificationService.add(
+          email,
+          `Erro ao criar meta.`,
+          'error'
+        );
+      },
     });
-    this.form.reset({ nome: '', objetivo: 0, atual: 0 });
-    this.notificationService.add(email, `Meta criada: ${nome} (R$ ${Number(atual).toFixed(2)} / R$ ${Number(objetivo).toFixed(2)})`, 'info');
-    this.mostrarForm = false;
   }
 }

@@ -1,7 +1,8 @@
-import { Controller, Post, Body, HttpCode, HttpStatus, UseGuards, Req, Res } from '@nestjs/common';
+import { Controller, Post, Body, HttpCode, HttpStatus, UseGuards, Req, Res, Patch } from '@nestjs/common';
 import { AuthService } from './auth.service';
 import type { RegisterDto } from './dto/register.dto';
 import type { LoginDto } from './dto/login.dto';
+import type { UpdatePasswordDto } from './dto/update-password.dto';
 import type { Response } from 'express';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
 
@@ -17,21 +18,24 @@ export class AuthController {
 
   @HttpCode(HttpStatus.OK)
   @Post('login')
-  async login(
-    @Body() loginDto: LoginDto,
-    @Res({ passthrough: true }) response: Response
-  ) {
+  async login(@Body() loginDto: LoginDto, @Res({ passthrough: true }) response: Response) {
     const { access_token, user } = await this.authService.login(loginDto);
-    
-    // Configura o cookie HTTP-only
+
     response.cookie('access_token', access_token, {
       httpOnly: true,
       secure: process.env.NODE_ENV === 'production',
       sameSite: 'strict',
-      maxAge: 24 * 60 * 60 * 1000, // 1 dia
+      maxAge: 24 * 60 * 60 * 1000,
     });
 
     return { message: 'Login realizado com sucesso', user };
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Patch('update-password')
+  async updatePassword(@Req() req: any, @Body() dto: UpdatePasswordDto) {
+    const userId = req.user.id;
+    return this.authService.updatePassword(userId, dto.password);
   }
 
   @UseGuards(JwtAuthGuard)

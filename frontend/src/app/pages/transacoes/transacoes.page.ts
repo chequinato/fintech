@@ -1,6 +1,6 @@
 import { Component, OnInit } from '@angular/core';
-import { ReactiveFormsModule, FormBuilder, FormGroup, Validators } from '@angular/forms';
 import { CommonModule } from '@angular/common';
+import { ReactiveFormsModule, FormBuilder, FormGroup, Validators } from '@angular/forms';
 import { AuthService } from '../../services/auth.service';
 import { DataService, Transacao } from '../../services/data.service';
 import { NotificationService } from '../../services/notification.service';
@@ -37,48 +37,23 @@ import { NotificationService } from '../../services/notification.service';
             <p class="text-xs text-slate-400 mb-1">Nova transação</p>
             <form [formGroup]="form" (ngSubmit)="salvar()" class="space-y-2 text-xs">
               <div class="grid grid-cols-2 gap-2">
-                <select
-                  formControlName="tipo"
-                  class="rounded-md bg-slate-950 border border-slate-700 px-2 py-1.5 focus:outline-none focus:ring-2 focus:ring-sky-500 focus:border-sky-500"
-                >
+                <select formControlName="tipo" class="rounded-md bg-slate-950 border border-slate-700 px-2 py-1.5 focus:outline-none focus:ring-2 focus:ring-sky-500 focus:border-sky-500">
                   <option value="receita">Receita</option>
                   <option value="despesa">Despesa</option>
                 </select>
-                <input
-                  type="date"
-                  formControlName="data"
-                  class="rounded-md bg-slate-950 border border-slate-700 px-2 py-1.5 focus:outline-none focus:ring-2 focus:ring-sky-500 focus:border-sky-500"
-                />
+                <input type="date" formControlName="data" class="rounded-md bg-slate-950 border border-slate-700 px-2 py-1.5 focus:outline-none focus:ring-2 focus:ring-sky-500 focus:border-sky-500"/>
               </div>
-              <input
-                type="text"
-                placeholder="Descrição"
-                formControlName="descricao"
-                class="w-full rounded-md bg-slate-950 border border-slate-700 px-2 py-1.5 focus:outline-none focus:ring-2 focus:ring-sky-500 focus:border-sky-500"
-              />
-              <input
-                type="number"
-                placeholder="Valor"
-                formControlName="valor"
-                class="w-full rounded-md bg-slate-950 border border-slate-700 px-2 py-1.5 focus:outline-none focus:ring-2 focus:ring-sky-500 focus:border-sky-500"
-              />
-              <button
-                type="submit"
-                class="inline-flex items-center rounded-md bg-sky-600 hover:bg-sky-500 px-3 py-1.5 text-xs font-medium mt-1"
-                [disabled]="form.invalid"
-              >
-                Salvar
-              </button>
+              <input type="text" placeholder="Descrição" formControlName="descricao" class="w-full rounded-md bg-slate-950 border border-slate-700 px-2 py-1.5 focus:outline-none focus:ring-2 focus:ring-sky-500 focus:border-sky-500"/>
+              <input type="number" placeholder="Valor" formControlName="valor" class="w-full rounded-md bg-slate-950 border border-slate-700 px-2 py-1.5 focus:outline-none focus:ring-2 focus:ring-sky-500 focus:border-sky-500"/>
+              <button type="submit" class="inline-flex items-center rounded-md bg-sky-600 hover:bg-sky-500 px-3 py-1.5 text-xs font-medium mt-1" [disabled]="form.invalid">Salvar</button>
             </form>
           </div>
         </div>
+
         <div class="bg-slate-900 border border-slate-800 rounded-xl p-4">
           <p class="text-xs text-slate-400 mb-2">Transações recentes</p>
           <div class="text-xs text-slate-300 space-y-2" *ngIf="transacoes.length; else vazio">
-            <div
-              *ngFor="let t of transacoes"
-              class="flex items-center justify-between rounded-md border border-slate-800 px-3 py-2 bg-slate-900/60"
-            >
+            <div *ngFor="let t of transacoes" class="flex items-center justify-between rounded-md border border-slate-800 px-3 py-2 bg-slate-900/60">
               <div class="space-y-0.5">
                 <p class="font-medium" [ngClass]="t.tipo === 'receita' ? 'text-emerald-300' : 'text-red-300'">
                   {{ t.tipo === 'receita' ? '+' : '-' }} R$ {{ t.valor | number:'1.2-2' }}
@@ -94,57 +69,43 @@ import { NotificationService } from '../../services/notification.service';
         </div>
       </div>
     </div>
-  `,
+  `
 })
 export class TransacoesPage implements OnInit {
-  form!: FormGroup;
+  form: FormGroup;
   transacoes: Transacao[] = [];
   totalReceitas = 0;
   totalDespesas = 0;
   saldo = 0;
   mostrarForm = false;
+  private userId: string | null = null;
 
   constructor(
     private fb: FormBuilder,
     private authService: AuthService,
     private dataService: DataService,
-    private notificationService: NotificationService,
+    private notificationService: NotificationService
   ) {
     this.form = this.fb.group({
       tipo: ['receita', Validators.required],
       descricao: ['', Validators.required],
       valor: [0, [Validators.required, Validators.min(0.01)]],
-      data: [new Date().toISOString().substring(0, 10), Validators.required],
+      data: [new Date().toISOString().substring(0, 10), Validators.required]
     });
   }
 
   ngOnInit() {
-    this.carregar();
-  }
+    this.userId = this.authService.getUserId();
+    if (!this.userId) return;
 
-  private getEmail(): string | null {
-    return this.authService.getEmail();
-  }
+    // Subscrição pro BehaviorSubject
+    this.dataService.transacoes$.subscribe(list => {
+      this.transacoes = list;
+      this.calcularTotais();
+    });
 
-  private carregar() {
-    const email = this.getEmail();
-    if (!email) {
-      this.transacoes = [];
-      this.totalDespesas = this.totalReceitas = this.saldo = 0;
-      return;
-    }
-    this.transacoes = this.dataService.getTransacoes(email);
-    this.calcularTotais();
-  }
-
-  private calcularTotais() {
-    this.totalReceitas = this.transacoes
-      .filter(t => t.tipo === 'receita')
-      .reduce((acc, t) => acc + t.valor, 0);
-    this.totalDespesas = this.transacoes
-      .filter(t => t.tipo === 'despesa')
-      .reduce((acc, t) => acc + t.valor, 0);
-    this.saldo = this.totalReceitas - this.totalDespesas;
+    // Carrega dados iniciais do backend/localStorage
+    this.dataService.getTransacoes(this.userId);
   }
 
   toggleForm() {
@@ -152,24 +113,30 @@ export class TransacoesPage implements OnInit {
   }
 
   salvar() {
-    if (this.form.invalid) return;
-    const email = this.getEmail();
-    if (!email) return;
+    if (this.form.invalid || !this.userId) return;
+
     const { tipo, descricao, valor, data } = this.form.value;
-    this.transacoes = this.dataService.addTransacao(email, {
-      tipo: tipo as 'receita' | 'despesa',
-      descricao: descricao as string,
+
+    this.dataService.addTransacao(this.userId, {
+      tipo,
+      descricao,
       valor: Number(valor),
-      data: data as string,
+      data
     });
-    this.calcularTotais();
-    this.form.reset({
-      tipo: 'receita',
-      descricao: '',
-      valor: 0,
-      data: new Date().toISOString().substring(0, 10),
-    });
-    this.notificationService.add(email, `Nova ${tipo === 'receita' ? 'receita' : 'despesa'}: R$ ${Number(valor).toFixed(2)} - ${descricao}`, 'success');
+
+    this.notificationService.add(
+      this.userId,
+      `Nova ${tipo === 'receita' ? 'receita' : 'despesa'}: R$ ${Number(valor).toFixed(2)} - ${descricao}`,
+      'success'
+    );
+
+    this.form.reset({ tipo: 'receita', descricao: '', valor: 0, data: new Date().toISOString().substring(0, 10) });
     this.mostrarForm = false;
+  }
+
+  private calcularTotais() {
+    this.totalReceitas = this.transacoes.filter(t => t.tipo === 'receita').reduce((acc, t) => acc + t.valor, 0);
+    this.totalDespesas = this.transacoes.filter(t => t.tipo === 'despesa').reduce((acc, t) => acc + t.valor, 0);
+    this.saldo = this.totalReceitas - this.totalDespesas;
   }
 }
